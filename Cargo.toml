@@ -12,7 +12,7 @@ readme = "README.md"
 [dependencies]
 time = { version = "0.3.11", features = ["formatting"] }
 log = "0.4.17"
-rand = "0.9"
+rand = "0.10"
 thiserror = "2"
 lazy_static = "1.4.0"
 
@@ -23,15 +23,16 @@ tokio-stream = "0.1.8"
 actix = "0.13.0"
 pin-project-lite = "0.2"
 
-tonic = "0.12"
-prost = "0.13"
-prost-types = "0.13"
+tonic = "0.14"
+tonic-prost = "0.14"
+prost = "0.14"
+prost-types = "0.14"
 
 rune = "0.14"
 rune-modules = { version = "0.14", features = ["http", "json"] }
 meval = "0.2.0"
 
-ringbuf = "0.5.2"
+ringbuf = "0.6"
 dashmap = "6"
 serde = "1.0.137"
 csv = "1.1.6"
@@ -43,4 +44,4 @@ clap = { version = "4", features = ["derive"] }
 tempfile = "3.10.1"
 
 [build-dependencies]
-tonic-build = "0.12"
+tonic-prost-build = "0.14"

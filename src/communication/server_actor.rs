@@ -9,7 +9,7 @@ use actix::{
 };
 use futures::future::ready;
 use futures::StreamExt;
-use rand::RngCore;
+use rand::Rng;
 use std::collections::HashMap;
 use std::ops::Add;
 use std::time::{Duration, SystemTime};

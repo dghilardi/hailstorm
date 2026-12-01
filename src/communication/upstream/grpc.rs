@@ -9,7 +9,7 @@ use actix::{
 };
 use futures::future::{ok, ready};
 use futures::{StreamExt, TryFutureExt};
-use rand::Rng;
+use rand::RngExt;
 use std::cmp::min;
 use std::time::Duration;
 use thiserror::Error;

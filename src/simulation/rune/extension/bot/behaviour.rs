@@ -1,5 +1,5 @@
 use crate::simulation::actor::bot::BotState;
-use rand::Rng;
+use rand::RngExt;
 use rune::runtime::Function;
 use rune::{Any, Hash};
 use std::collections::HashMap;

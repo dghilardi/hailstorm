@@ -11,7 +11,7 @@ use actix::{
 };
 use futures::future::ok;
 use futures::{join, StreamExt};
-use rand::Rng;
+use rand::RngExt;
 use tokio::sync::mpsc::Receiver;
 
 use crate::communication::message::{ControllerCommandMessage, SendAgentMessage};

@@ -4,7 +4,7 @@ use hailstorm::simulation::rune::extension;
 use hailstorm::simulation::rune::extension::env::EnvModuleConf;
 use hailstorm::simulation::rune::extension::storage::initializer::empty::EmptyInitializer;
 use hailstorm::simulation::rune::extension::storage::StorageModuleArgs;
-use rand::RngCore;
+use rand::Rng;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::ToSocketAddrs;
