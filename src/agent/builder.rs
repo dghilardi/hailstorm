@@ -10,7 +10,7 @@ use crate::simulation::actor::bot::BotExecutionLimits;
 use crate::simulation::actor::simulation::SimulationActor;
 use crate::simulation::bot::registry::BotRegistry;
 use actix::{Actor, Addr, AsyncContext, Context};
-use rand::RngCore;
+use rand::Rng;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Duration;

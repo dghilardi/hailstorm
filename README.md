@@ -37,7 +37,7 @@ Define bot behaviors with [Rune](https://rune-rs.github.io/) scripts, scale hori
 
 ### Prerequisites
 
-- Rust 1.60+ with Cargo
+- A current stable Rust toolchain with Cargo
 - Protocol Buffers compiler (`protoc`)
 
 ### Installation

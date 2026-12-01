@@ -6,7 +6,7 @@ use actix::{
     Actor, ActorContext, ActorFutureExt, Addr, AsyncContext, AtomicResponse, Context, Handler,
     Message, Recipient, ResponseActFuture, WrapFuture,
 };
-use rand::Rng;
+use rand::RngExt;
 use rune::Hash;
 use std::future::Future;
 use std::time::Duration;

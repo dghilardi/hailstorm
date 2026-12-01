@@ -109,7 +109,7 @@ impl<I: VarintDecode> VarintDecode for Vec<I> {
 #[cfg(test)]
 mod test {
     use crate::utils::varint::{VarintDecode, VarintDecodeError, VarintEncode};
-    use rand::RngCore;
+    use rand::Rng;
 
     #[test]
     fn roundtrip_zero() {

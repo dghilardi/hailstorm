@@ -20,7 +20,7 @@ use crate::controller::message::{
     SimulationStatus, StartSimulation, StopSimulation,
 };
 use crate::controller::model::simulation::SimulationState;
-use rand::Rng;
+use rand::RngExt;
 
 #[derive(Clone, Debug)]
 struct AgentState {
