@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] 2026-12-01
 
+### Compatibility
+
+- Public gRPC types now use tonic 0.14 and prost 0.14. Downstream programs using these types need to update together.
+
 ### Changed
 - Upgrade `tonic` 0.12 -> 0.14 (migrating to `tonic-prost` / `tonic-prost-build` 0.14), `prost` & `prost-types` 0.13 -> 0.14, `rand` 0.9 -> 0.10, and `ringbuf` 0.5.2 -> 0.6.
 
