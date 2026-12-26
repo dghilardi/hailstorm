@@ -1,5 +1,4 @@
 use super::StorageInitializerRegistry;
-use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,23 +20,6 @@ pub struct CsvStorageInitializer {
     agent_id: u64,
     base_path: PathBuf,
     slices: Arc<Mutex<RefCell<HashMap<String, SliceInit>>>>,
-}
-
-/// Represents a single entry within a CSV file.
-///
-/// This struct is used during the deserialization of CSV records, mapping columns to fields directly
-/// and capturing all other columns into a `HashMap` for flexible data representation.
-///
-/// # Fields
-///
-/// - `id`: A `u32` representing the unique identifier of the entry, typically corresponding to a bot ID.
-/// - `values`: A `HashMap<String, String>` storing all other CSV columns as key-value pairs, allowing for
-/// dynamic and flexible data structures.
-#[derive(Deserialize)]
-struct CsvEntry {
-    id: u32,
-    #[serde(flatten)]
-    values: HashMap<String, String>,
 }
 
 impl CsvStorageInitializer {
@@ -67,17 +49,18 @@ impl CsvStorageInitializer {
         {
             values
                 .deserialize()
-                .filter_map(|record: Result<CsvEntry, _>| match record {
-                    Ok(entry) => Some(entry),
-                    Err(err) => {
-                        log::warn!("Error parsing csv entry - {err}");
-                        None
+                .filter_map(|record: Result<HashMap<String, String>, _>| {
+                    // Every column is text, so that a pin such as 0042 stays as it is written.
+                    let mut columns = record
+                        .map_err(|err| log::warn!("Error parsing csv entry - {err}"))
+                        .ok()?;
+                    let id = columns.remove("id").and_then(|id| id.trim().parse().ok());
+                    if id.is_none() {
+                        log::warn!("Skipping a csv entry without a valid id in {filename}");
                     }
+                    Some((id?, columns))
                 })
-                .fold(HashMap::new(), |mut acc, entry| {
-                    acc.insert(entry.id, entry.values);
-                    acc
-                })
+                .collect()
         } else {
             Default::default()
         };

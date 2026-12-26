@@ -1,0 +1,29 @@
+use hailstorm::bot::ActionTrigger;
+use hailstorm::metrics::PerformanceRegistry;
+
+struct Shopper { perf }
+
+impl Shopper {
+    pub fn new(bot) {
+        Self { perf: PerformanceRegistry::new("Shopper") }
+    }
+
+    pub fn register_bot(bot) {
+        // Eight actions out of ten browse, the other two check out.
+        bot.register_action(ActionTrigger::alive(8.0), Self::browse);
+        bot.register_action(ActionTrigger::alive(2.0), Self::checkout);
+    }
+
+    pub async fn browse(self) {
+        self.perf.observe("browse", || get("/products")).await;
+    }
+
+    pub async fn checkout(self) {
+        self.perf.observe("checkout", || get("/cart")).await;
+    }
+}
+
+// The number it returns is the outcome in the metrics: here, the HTTP status.
+async fn get(path) {
+    http::get(format!("http://localhost:7878{}", path)).await?.status().as_u16()
+}

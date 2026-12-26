@@ -48,7 +48,8 @@ pub fn compose_config<'de, CFG: Deserialize<'de>>(external_path: &str) -> Result
 
 #[actix::main(flavor = "current_thread")]
 async fn main() {
-    env_logger::init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("agent=info,error"))
+        .init();
     let config: HailstormAgentConfig =
         compose_config("config/hailstorm-agent").expect("Error loading config");
 
@@ -74,11 +75,16 @@ async fn main() {
                     .expect("Error initializing env extension module"),
             )
             .expect("Error loading env extension module");
+            ctx.install(rune_modules::http::module(true).expect("Error initializing http module"))
+                .expect("Error loading http module");
+            ctx.install(rune_modules::json::module(true).expect("Error initializing json module"))
+                .expect("Error loading json module");
 
             ctx
         })
         .launch_grpc()
-        .await;
+        .await
+        .expect("Error running the agent");
 }
 
 #[cfg(test)]

@@ -3,11 +3,14 @@ name = "hailstorm"
 version = "0.6.0"
 edition = "2021"
 authors = ["Davide Ghilardi <dghila@d71.dev>"]
-description = "Load testing framework"
-keywords = [ "loadtesting", "framework", "tool", "load", "performance" ]
+description = "Distributed load testing: script bots in Rune, shape the load with a formula, run it across agents"
+keywords = ["load-testing", "performance", "benchmarking", "distributed", "rune"]
+categories = ["development-tools::testing", "development-tools::profiling"]
+homepage = "https://hailstorm-rs.github.io"
 repository = "https://github.com/dghilardi/hailstorm"
 license = "MIT"
 readme = "README.md"
+exclude = [".github/", ".panproject.toml"]
 
 [dependencies]
 time = { version = "0.3.11", features = ["formatting"] }

@@ -61,6 +61,12 @@ async fn main() {
                 .expect("Error initializing env extension module"),
         )
         .expect("Error loading env extension module");
+    rune_ctx
+        .install(rune_modules::http::module(true).expect("Error initializing http module"))
+        .expect("Error loading http module");
+    rune_ctx
+        .install(rune_modules::json::module(true).expect("Error initializing json module"))
+        .expect("Error loading json module");
 
     let mut registry =
         BotRegistry::new(rune_ctx, metrics_actor_addr).expect("Error in registry construction");
