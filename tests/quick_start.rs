@@ -3,6 +3,10 @@
 use actix::Actor;
 use config::{Config, File};
 use hailstorm::agent::metrics::manager::actor::MetricsManagerActor;
+use hailstorm::grpc::hailstorm_service_client::HailstormServiceClient;
+use hailstorm::grpc::{
+    AgentMessage, AgentUpdate, ClientGroupStates, ModelStateSnapshot, ModelStats,
+};
 use hailstorm::simulation::bot::registry::BotRegistry;
 use hailstorm::simulation::shape::parse_shape_fun;
 use std::collections::HashMap;
@@ -13,7 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use tokio_stream::StreamExt;
 
 const SAMPLE_TARGET: &str = "localhost:7878";
 
@@ -121,8 +126,8 @@ fn three_agents_share_the_bots_and_the_report_follows_the_curve() {
         }
     });
 
-    // Three agents that ignored each other would run 21 bots. Every step has to show up twice
-    // in a row, because agents report one at a time.
+    // Three agents that ignored each other would run 21 bots, never 7. Every step has to show
+    // up twice in a row, because agents report one at a time.
     let full = "agents: 3, bots running: 7";
     let empty = "agents: 3, bots running: 0";
     let mut steps = vec![full, full, empty, empty];
@@ -138,6 +143,9 @@ fn three_agents_share_the_bots_and_the_report_follows_the_curve() {
             panic!("missing {steps:?} {outcomes:?} in:\n{}", output.join("\n"));
         };
         outcomes.retain(|expected| !line.contains(expected));
+        if let Some((_, bots)) = line.split_once("bots running: ") {
+            assert!(bots.parse::<u32>().unwrap() <= 7, "too many bots: {line}");
+        }
         if steps.first() == Some(&line.as_str()) {
             steps.remove(0);
         } else if line.starts_with("agents: ") && steps.len() % 2 == 1 {
@@ -146,6 +154,79 @@ fn three_agents_share_the_bots_and_the_report_follows_the_curve() {
         }
         output.push(line);
     }
+}
+
+#[actix::test]
+async fn an_older_update_never_replaces_a_newer_one() {
+    let examples = examples_dir();
+    let dir = tempfile::tempdir().unwrap();
+    let address = free_address();
+    fs::copy("examples/shopper.rn", dir.path().join("shopper.rn")).unwrap();
+    fs::create_dir(dir.path().join("config")).unwrap();
+    fs::write(
+        dir.path().join("config/hailstorm-controller.toml"),
+        format!("address = '{address}'\nscript_path = 'shopper.rn'\n[clients_distribution]\nShopper = '7'\n"),
+    )
+    .unwrap();
+    let mut controller = Running(
+        program(&examples, "controller", dir.path())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+
+    // An agent whose two updates arrive in one message, the latest one first.
+    let update = |seconds, bots| AgentUpdate {
+        agent_id: 1,
+        update_id: seconds as u64,
+        timestamp: Some(SystemTime::now().into()),
+        stats: vec![ModelStats {
+            model: String::from("Shopper"),
+            states: vec![ModelStateSnapshot {
+                timestamp: Some(prost_types::Timestamp { seconds, nanos: 0 }),
+                states: vec![ClientGroupStates {
+                    state_id: 2,
+                    count: bots,
+                }],
+            }],
+            performance: vec![],
+        }],
+        ..Default::default()
+    };
+    let message = AgentMessage {
+        updates: vec![update(20, 3), update(10, 7)],
+    };
+    let url = format!("http://{address}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut agent = loop {
+        match HailstormServiceClient::connect(url.clone()).await {
+            Ok(agent) => break agent,
+            Err(err) => assert!(Instant::now() < deadline, "no controller at {url}: {err}"),
+        }
+        actix::clock::sleep(Duration::from_millis(100)).await;
+    };
+    let messages = tokio_stream::iter([message]).chain(tokio_stream::pending());
+    let answer = tokio::time::timeout(Duration::from_secs(20), agent.join(messages));
+    let _commands = answer
+        .await
+        .expect("the controller never answered")
+        .unwrap();
+
+    let stdout = BufReader::new(controller.0.stdout.take().unwrap());
+    let first_report = move || {
+        let mut lines = stdout.lines().map_while(Result::ok);
+        lines.find(|line| line.starts_with("agents: "))
+    };
+    // Reading blocks, and the agent needs this thread to send its message.
+    let report = tokio::time::timeout(
+        Duration::from_secs(20),
+        tokio::task::spawn_blocking(first_report),
+    );
+    let report = report
+        .await
+        .expect("the controller never reported")
+        .unwrap();
+    assert_eq!(report.as_deref(), Some("agents: 1, bots running: 3"));
 }
 
 #[test]
