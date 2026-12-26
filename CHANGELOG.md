@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Build your own version of the program with the `hailstorm::cli` module, to add functions to the scripts.
+- Add the `hailstorm` program, with the `cli` feature: an agent and its controller in one process, with the HTTP API that the desktop app calls.
+
 ### Fixed
 - Show the script of the README in color on GitHub and crates.io, which do not know Rune.
 

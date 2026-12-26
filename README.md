@@ -43,11 +43,14 @@ A formula says how many bots are alive `t` seconds after the start. This one cli
 
 - **On your desktop.** Download the [app](https://github.com/dghilardi/hailstorm-app/releases/latest), write a test and start it.
 - **Across machines.** Clone this repository, start `cargo run --example controller`, then `cargo run --example agent` as many times as you need.
-- **Inside your Rust code.** Run `cargo add hailstorm`. Building it needs [`protoc`](https://protobuf.dev/installation/).
+- **On another machine, from the app.** Run `cargo install hailstorm --features cli` there, then `hailstorm --address 0.0.0.0:18515`, and [add its address to the app](https://hailstorm-rs.github.io/docs/desktop-app/#control-other-agents). It has no password: use it on a private network only.
+- **Inside your Rust code.** Run `cargo add hailstorm`, or add your functions to the `hailstorm` program with its [`cli` module](https://docs.rs/hailstorm/latest/hailstorm/cli/).
+
+Building it needs [`protoc`](https://protobuf.dev/installation/).
 
 The [quick start](https://hailstorm-rs.github.io/docs/quick-start/) walks you through the first two.
 
-Hailstorm is a library: there is no `hailstorm` command and no built-in dashboard. The example controller prints bots and latency, and the app shows how the run is going. To keep the numbers, connect your own storage in Rust.
+There is no built-in dashboard. The example controller prints bots and latency, and the app shows how the run is going. To keep the numbers, connect your own storage in Rust.
 
 ## License
 
