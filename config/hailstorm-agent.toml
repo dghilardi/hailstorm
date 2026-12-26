@@ -1,0 +1,13 @@
+# Settings of `cargo run --example agent`.
+
+# Other agents can connect here, to build a second level. Every agent on a machine needs its own port.
+address = "127.0.0.1:50151"
+
+# The controller, or the agents of the level above.
+[upstream]
+controller = "http://127.0.0.1:50051"
+
+[simulation]
+# Most bots of each kind this agent runs at once, and most it starts every 1.5 seconds.
+running_max = 1000
+rate_max = 100

@@ -1,154 +1,168 @@
+//! Loads a test on every agent that connects, starts it, and prints bots and latency.
+//!
+//! Run it from the repository root with `cargo run --example controller`. It reads
+//! `config/hailstorm-controller.toml`, and `hs_address` or `hs_script_path` override it.
+
+use actix::{Actor, Addr, AsyncContext, Context, Handler};
 use config::{Config, ConfigError, Environment, File};
-use futures::{Stream, StreamExt};
-use hailstorm::grpc::command_item::Command;
-use hailstorm::grpc::controller_command::Target;
-use hailstorm::grpc::hailstorm_service_server::HailstormService;
-use hailstorm::grpc::{
-    self, AgentGroup, AgentMessage, AgentUpdate, ClientDistribution, CommandItem,
-    ControllerCommand, LaunchCommand, LoadSimCommand,
+use hailstorm::controller::actor::ControllerActor;
+use hailstorm::controller::builder::ControllerBuilder;
+use hailstorm::controller::message::{
+    GetSimulationStatus, LoadSimulation, SimulationOutcome, StartSimulation,
 };
+use hailstorm::controller::model::simulation::{BotDef, SimulationDef};
+use hailstorm::MultiAgentUpdateMessage;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::error::Error;
 use std::fs;
-use std::net::ToSocketAddrs;
-use std::ops::{Add, Sub};
-use std::pin::Pin;
-use std::time::{Duration, SystemTime};
-use tokio::sync::mpsc;
-use tokio::sync::mpsc::Sender;
-use tokio_stream::wrappers::ReceiverStream;
-use tonic::transport::Server;
-use tonic::{Request, Response, Status, Streaming};
+use std::hash::Hash;
+use std::time::{Duration, Instant, SystemTime};
 
-pub struct EchoHailstormServer {
-    start_ts: SystemTime,
-    load_command: Command,
+/// State id of the bots that are alive and running their actions.
+const RUNNING: u32 = 2;
+
+/// The latest numbers sent by the agents. Send them to your own storage instead of printing them.
+///
+/// Agents send only the values that changed, and their histograms keep growing, so every
+/// value replaces the previous one from the same agent.
+#[derive(Default)]
+struct Report {
+    last_seen: HashMap<u32, Instant>,
+    /// Bots running, by agent and bot name.
+    running: HashMap<(u32, String), Latest<u32>>,
+    /// Latency histograms, by agent, bot name, action and outcome.
+    calls: HashMap<(u32, String, String, i64), Latest<Vec<u64>>>,
 }
 
-type ResponseStream<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
+/// A value and the time the agent measured it, in seconds and nanoseconds.
+type Latest<T> = ((i64, i32), T);
 
-#[tonic::async_trait]
-impl HailstormService for EchoHailstormServer {
-    type JoinStream = ResponseStream<ControllerCommand>;
-
-    async fn join(
-        &self,
-        request: Request<Streaming<AgentMessage>>,
-    ) -> Result<Response<Self::JoinStream>, Status> {
-        let (tx, rx) = mpsc::channel(128);
-        tokio::spawn(initialize_agents(
-            self.start_ts,
-            self.load_command.clone(),
-            tx.clone(),
-        ));
-        tokio::spawn(handle_messages(request.into_inner(), tx));
-        Ok(Response::new(Box::pin(ReceiverStream::new(rx).map(Ok))))
+/// Updates can arrive in any order, so an older value never replaces a newer one.
+fn keep_latest<K: Eq + Hash, V>(values: &mut HashMap<K, Latest<V>>, key: K, value: Latest<V>) {
+    match values.get(&key) {
+        Some((time, _)) if *time > value.0 => {}
+        _ => {
+            values.insert(key, value);
+        }
     }
 }
 
-async fn initialize_agents(
-    start_ts: SystemTime,
-    load_command: Command,
-    sender: Sender<ControllerCommand>,
-) {
-    actix::clock::sleep(Duration::from_secs(5)).await;
-    sender
-        .send(ControllerCommand {
-            target: Some(Target::Group(AgentGroup::All.into())),
-            commands: vec![
-                CommandItem {
-                    command: Some(load_command.clone()),
-                },
-                CommandItem {
-                    command: Some(Command::Launch(LaunchCommand {
-                        start_ts: Some(start_ts.into()),
-                    })),
-                },
-            ],
-        })
-        .await
-        .expect("Error sending load command");
+impl Actor for Report {
+    type Context = Context<Self>;
+
+    fn started(&mut self, ctx: &mut Self::Context) {
+        ctx.run_interval(Duration::from_secs(5), |report, _ctx| report.print());
+    }
 }
 
-async fn handle_messages(
-    mut msg_stream: Streaming<AgentMessage>,
-    sender: Sender<ControllerCommand>,
-) {
-    let mut registered_agents = HashMap::<u32, AgentUpdate>::new();
-    while let Some(msg_res) = msg_stream.next().await {
-        match msg_res {
-            Ok(msg) => {
-                let prev_agent_count = registered_agents.len();
-                for fragment in msg.updates {
-                    registered_agents.insert(fragment.agent_id, fragment);
-                }
-                registered_agents.retain(|_idx, update| {
-                    update
-                        .update_ts()
-                        .map(|ts| SystemTime::now().sub(Duration::from_secs(30)) < ts)
-                        .unwrap_or(false)
-                });
+impl Handler<MultiAgentUpdateMessage> for Report {
+    type Result = ();
 
-                let summary: HashMap<String, HashMap<u32, u32>> =
-                    registered_agents
-                        .iter()
-                        .fold(HashMap::new(), |mut acc, (_, upd)| {
-                            for model_stats in &upd.stats {
-                                let model_acc = acc
-                                    .entry(model_stats.model.clone())
-                                    .or_insert_with(HashMap::new);
-                                for state_stats in
-                                    model_stats.states.iter().flat_map(|s| s.states.iter())
-                                {
-                                    let acc_state_stats =
-                                        model_acc.entry(state_stats.state_id).or_insert(0);
-                                    *acc_state_stats += state_stats.count;
-                                }
-                            }
-                            acc
-                        });
-                log::debug!("registered agents: {registered_agents:?}");
-                log::debug!("summary: {summary:?}");
-                print_summary(summary);
-
-                if prev_agent_count != registered_agents.len() {
-                    sender
-                        .send(ControllerCommand {
-                            target: Some(Target::Group(AgentGroup::All.into())),
-                            commands: vec![CommandItem {
-                                command: Some(Command::UpdateAgentsCount(
-                                    registered_agents.len() as u32
-                                )),
-                            }],
-                        })
-                        .await
-                        .expect("Error sending UpdateAgentsCount")
+    fn handle(&mut self, msg: MultiAgentUpdateMessage, _ctx: &mut Self::Context) {
+        for update in msg.0 {
+            let agent = update.agent_id;
+            self.last_seen.insert(agent, Instant::now());
+            for stats in update.stats {
+                let bot = stats.model;
+                for snapshot in stats.states {
+                    let time = snapshot.timestamp.map_or((0, 0), |t| (t.seconds, t.nanos));
+                    for state in snapshot.states {
+                        if state.state_id == RUNNING {
+                            let key = (agent, bot.clone());
+                            keep_latest(&mut self.running, key, (time, state.count));
+                        }
+                    }
                 }
-            }
-            Err(err) => {
-                log::error!("Error receiving message {err}");
+                for snapshot in stats.performance {
+                    let time = snapshot.timestamp.map_or((0, 0), |t| (t.seconds, t.nanos));
+                    for histogram in snapshot.histograms {
+                        let action = snapshot.action.clone();
+                        let key = (agent, bot.clone(), action, histogram.status);
+                        keep_latest(&mut self.calls, key, (time, histogram.buckets));
+                    }
+                }
             }
         }
     }
 }
 
-fn print_summary(summary: HashMap<String, HashMap<u32, u32>>) {
-    for (model, model_stats) in summary {
-        log::info!("== {model} ==");
-        for (state, count) in model_stats {
-            log::info!(" - [{state}] -> {count}");
+impl Report {
+    fn print(&mut self) {
+        // An agent that has been silent for this long is gone, and so are its bots.
+        self.last_seen
+            .retain(|_agent, seen| seen.elapsed() < Duration::from_secs(30));
+        self.running
+            .retain(|(agent, _bot), _count| self.last_seen.contains_key(agent));
+        if self.last_seen.is_empty() {
+            return;
+        }
+
+        let bots: u32 = self.running.values().map(|(_, count)| count).sum();
+        println!("agents: {}, bots running: {bots}", self.last_seen.len());
+
+        let mut totals = BTreeMap::<_, [u64; 20]>::new();
+        for ((_agent, bot, action, outcome), (_, buckets)) in &self.calls {
+            let total = totals.entry((bot, action, outcome)).or_default();
+            for (sum, count) in total.iter_mut().zip(buckets) {
+                *sum += count;
+            }
+        }
+        for ((bot, action, outcome), buckets) in totals {
+            println!(
+                "  {bot} {action}, outcome {outcome}: {} calls, half within {}, 95% within {}",
+                buckets.iter().sum::<u64>(),
+                within(&buckets, 0.5),
+                within(&buckets, 0.95),
+            );
         }
     }
+}
+
+/// Upper bound of the bucket reached by the given share of the calls.
+/// Bucket `i` ends at `10 * 2^i` milliseconds and the last one has no end.
+fn within(buckets: &[u64; 20], share: f64) -> String {
+    let wanted = (buckets.iter().sum::<u64>() as f64 * share).ceil() as u64;
+    let mut seen = 0;
+    let bucket = buckets.iter().position(|count| {
+        seen += count;
+        seen >= wanted
+    });
+    match bucket {
+        Some(index) if index < 19 => format!("{} ms", 10u64 << index),
+        _ => String::from("more than 43 minutes"),
+    }
+}
+
+/// Starts the test five seconds after the first agent is ready, so that others can join.
+async fn start_when_ready(controller: Addr<ControllerActor>) -> Result<(), Box<dyn Error>> {
+    loop {
+        actix::clock::sleep(Duration::from_secs(1)).await;
+        let status = controller.send(GetSimulationStatus).await?;
+        match status.outcome() {
+            SimulationOutcome::Ready => break,
+            SimulationOutcome::Failed => {
+                let agent = status.agents.into_iter().find_map(|a| a.simulation_error);
+                return Err(agent.unwrap_or_default().into());
+            }
+            _ => {}
+        }
+    }
+    println!("Agents ready, the test starts in 5 seconds");
+    let start = SystemTime::now() + Duration::from_secs(5);
+    controller.send(StartSimulation::at(start)).await??;
+    Ok(())
 }
 
 #[derive(Deserialize)]
-pub struct HailstormAgentConfig {
-    pub address: String,
-    pub clients_distribution: HashMap<String, String>,
-    pub script_path: String,
+struct ControllerConfig {
+    address: String,
+    /// Load curve of each bot in the script.
+    clients_distribution: HashMap<String, String>,
+    script_path: String,
 }
 
-pub fn compose_config<'de, CFG: Deserialize<'de>>(external_path: &str) -> Result<CFG, ConfigError> {
+fn compose_config<'de, CFG: Deserialize<'de>>(external_path: &str) -> Result<CFG, ConfigError> {
     Config::builder()
         // Start off by local configuration file
         .add_source(File::with_name(external_path).required(false))
@@ -158,30 +172,33 @@ pub fn compose_config<'de, CFG: Deserialize<'de>>(external_path: &str) -> Result
         .try_deserialize()
 }
 
-#[actix::main(flavor = "current_thread")]
-async fn main() {
+#[actix::main]
+async fn main() -> Result<(), Box<dyn Error>> {
     env_logger::init();
-    let config: HailstormAgentConfig =
-        compose_config("config/hailstorm-controller").expect("Error loading config");
+    let config: ControllerConfig = compose_config("config/hailstorm-controller")?;
+    let bots = config
+        .clients_distribution
+        .iter()
+        .map(|(model, shape)| BotDef::default().model(model).shape(shape))
+        .collect();
+    let test = SimulationDef::default()
+        .bots(bots)
+        .script(fs::read_to_string(&config.script_path)?);
 
-    log::info!("Starting controller ...");
-    let hailstorm_server = EchoHailstormServer {
-        start_ts: SystemTime::now().add(Duration::from_secs(10)),
-        load_command: Command::Load(LoadSimCommand {
-            clients_evolution: config
-                .clients_distribution
-                .into_iter()
-                .map(|(model, shape)| ClientDistribution { model, shape })
-                .collect(),
-            script: fs::read_to_string(config.script_path).expect("Error loading script file"),
-            simulation_id: String::from("example"),
-        }),
-    };
-    Server::builder()
-        .add_service(grpc::hailstorm_service_server::HailstormServiceServer::new(
-            hailstorm_server,
-        ))
-        .serve(config.address.to_socket_addrs().unwrap().next().unwrap())
-        .await
-        .unwrap();
+    let app = ControllerBuilder::default()
+        .metrics_storage(Report::default().start())
+        .build()
+        .await;
+    let controller = app.controller_addr();
+    controller.send(LoadSimulation::new(test)).await??;
+    actix::spawn(async move {
+        if let Err(err) = start_when_ready(controller).await {
+            eprintln!("The test cannot start - {err}");
+            std::process::exit(1);
+        }
+    });
+
+    println!("Waiting for agents on {}", config.address);
+    app.launch(config.address.parse()?).await?;
+    Ok(())
 }

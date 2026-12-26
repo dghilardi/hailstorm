@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Ship settings and a sample script for the examples, so that `cargo run --example controller` and `cargo run --example agent` work as they are.
+- The example controller starts the test when the agents are ready and prints bots and latency; the example agents can call HTTP services.
+
+### Fixed
+- The example controller divides the bots between the agents, instead of running the whole load on each of them.
+
 ## [0.6.0] 2026-12-01
 
 ### Compatibility

@@ -1,0 +1,10 @@
+# Settings of `cargo run --example controller`.
+
+# Agents connect here. Use 0.0.0.0:50051 to accept agents from other machines, on a private
+# network only: the connection has no encryption and no password.
+address = "127.0.0.1:50051"
+script_path = "examples/shopper.rn"
+
+# One line for each bot in the script: how many of them are alive t seconds after the start.
+[clients_distribution]
+Shopper = "30*costrapz((t-60)/120, 1, 0.5)"
