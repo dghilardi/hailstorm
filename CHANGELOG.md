@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] 2026-12-26
+
 ### Added
 - `GET /hailstorm/info` tells the name and the version of the `hailstorm` program, and which signed programs it offers to the apps that connect. They are in the folder given with `--downloads`.
 - Build your own version of the program with the `hailstorm::cli` module, to add functions to the scripts.

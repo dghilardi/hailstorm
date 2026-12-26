@@ -1,6 +1,6 @@
 [package]
 name = "hailstorm"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 authors = ["Davide Ghilardi <dghila@d71.dev>"]
 description = "Distributed load testing: script bots in Rune, shape the load with a formula, run it across agents"
