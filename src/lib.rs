@@ -6,6 +6,8 @@
 //! orchestrate distributed agents in a multi-level topology, and collect performance metrics —
 //! all with the safety and performance guarantees of Rust.
 //!
+//! The [guide](https://hailstorm-rs.github.io/docs/) explains how to write a test and run it.
+//!
 //! ## Architecture
 //!
 //! The framework is built around three core concepts:
@@ -48,6 +50,11 @@
 //! - [`controller`] — Controller actor and builder for orchestrating simulations.
 //! - [`simulation`] — Bot lifecycle, Rune script integration, load shaping, and compound IDs.
 //! - [`utils`] — Actix actor utilities (weak contexts, synchronized intervals) and varint encoding.
+
+#![doc(
+    html_logo_url = "https://hailstorm-rs.github.io/icon.svg",
+    html_favicon_url = "https://hailstorm-rs.github.io/favicon.svg"
+)]
 
 pub use communication::message::MultiAgentUpdateMessage;
 pub use communication::protobuf::grpc;

@@ -1,6 +1,9 @@
 //! Runs the example programs and files the way the quick start tells readers to.
 
+use actix::Actor;
 use config::{Config, File};
+use hailstorm::agent::metrics::manager::actor::MetricsManagerActor;
+use hailstorm::simulation::bot::registry::BotRegistry;
 use hailstorm::simulation::shape::parse_shape_fun;
 use std::collections::HashMap;
 use std::fs;
@@ -158,4 +161,20 @@ fn the_shipped_settings_match_the_shipped_script() {
         assert!(script.contains(&format!("struct {bot}")), "no bot {bot}");
         assert!(parse_shape_fun(curve).is_ok(), "wrong curve for {bot}");
     }
+}
+
+#[actix::test]
+async fn the_readme_script_loads() {
+    let readme = fs::read_to_string("README.md").unwrap();
+    let script = readme.split("```rune\n").nth(1).unwrap();
+    let script = script.split("```").next().unwrap();
+    let mut context = rune::Context::with_default_modules().unwrap();
+    context
+        .install(rune_modules::http::module(true).unwrap())
+        .unwrap();
+    let metrics = MetricsManagerActor::start_default();
+    BotRegistry::new(context, metrics)
+        .unwrap()
+        .load_script(script)
+        .unwrap();
 }

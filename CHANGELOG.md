@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ship settings and a sample script for the examples, so that `cargo run --example controller` and `cargo run --example agent` work as they are.
 - The example controller starts the test when the agents are ready and prints bots and latency; the example agents can call HTTP services.
 
+### Changed
+- Move the documentation to https://hailstorm-rs.github.io and shorten the README.
+
+### Removed
+- Drop the old website from the package, which is now a quarter of its size.
+
 ### Fixed
 - The example controller divides the bots between the agents, instead of running the whole load on each of them.
 
