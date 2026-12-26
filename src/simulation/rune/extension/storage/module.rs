@@ -181,6 +181,31 @@ mod test {
     }
 
     #[test]
+    fn read_numbers_from_csv_as_text() {
+        let temp_dir = tempfile::tempdir().expect("Failed to create temp dir");
+        let csv = "id,email,pin,active\n13,ada@example.com,0042,true";
+        std::fs::write(temp_dir.path().join("users-1.csv"), csv).expect("Failed to write CSV");
+        let initializer = CsvStorageInitializer::new(temp_dir.path().to_path_buf(), 1);
+        let storage_module = module(StorageModuleArgs::default().with_initializer(initializer))
+            .expect("Error initializing storage module with CSV initializer");
+
+        let script = r#"
+        pub fn main() {
+            let user = hailstorm::storage::get_bot_storage("users", 13);
+            Some(format!("{:?} {:?} {:?}", user.read("email"), user.read("pin"), user.read("active")))
+        }
+        "#;
+
+        let result = run_rune_script::<Option<String>>(script, storage_module)
+            .expect("Error running rune script");
+
+        assert_eq!(
+            result.as_deref(),
+            Some(r#"Some("ada@example.com") Some("0042") Some("true")"#)
+        );
+    }
+
+    #[test]
     fn write_and_read_data_from_storage() {
         let storage_module =
             module(StorageModuleArgs::default().with_initializer(EmptyInitializer))

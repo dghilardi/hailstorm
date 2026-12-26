@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The example controller divides the bots between the agents, instead of running the whole load on each of them.
+- Read CSV storage files with numbers in them, instead of dropping those rows. Every value reaches the script as it is written.
 
 ## [0.6.0] 2026-12-01
 
