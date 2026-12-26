@@ -247,7 +247,7 @@ fn the_shipped_settings_match_the_shipped_script() {
 #[actix::test]
 async fn the_readme_script_loads() {
     let readme = fs::read_to_string("README.md").unwrap();
-    let script = readme.split("```rune\n").nth(1).unwrap();
+    let script = readme.split("```rust\n").nth(1).unwrap();
     let script = script.split("```").next().unwrap();
     let mut context = rune::Context::with_default_modules().unwrap();
     context

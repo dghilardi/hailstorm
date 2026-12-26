@@ -10,7 +10,7 @@ Distributed load testing in Rust, inspired by [Locust](https://locust.io). Scrip
 
 A [Rune](https://rune-rs.github.io) script says what one bot does:
 
-```rune
+```rust
 use hailstorm::bot::ActionTrigger;
 use hailstorm::metrics::PerformanceRegistry;
 

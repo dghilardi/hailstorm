@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Show the script of the README in color on GitHub and crates.io, which do not know Rune.
+
 ## [0.6.1] 2026-12-26
 
 ### Added
