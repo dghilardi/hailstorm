@@ -54,7 +54,7 @@ csv = "1.1.6"
 axum = { version = "0.8", optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
 env_logger = { version = "0.11", optional = true }
-tower-http = { version = "0.6", features = ["cors"], optional = true }
+tower-http = { version = "0.6", features = ["cors", "fs"], optional = true }
 
 [dev-dependencies]
 config = "0.15"

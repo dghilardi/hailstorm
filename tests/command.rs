@@ -5,10 +5,11 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{fs, thread};
 
 struct Hailstorm {
     process: Child,
@@ -253,4 +254,58 @@ fn among_browser_pages_only_the_app_can_use_it() {
     let preflight = format!("{app}access-control-request-method: POST\r\n");
     let load = hailstorm.request("OPTIONS", "simulation/load", &preflight, "");
     assert!(load.headers.contains(allowed), "{}", load.headers);
+}
+
+#[test]
+fn says_what_it_is() {
+    assert_eq!(
+        Hailstorm::start(&[]).get("info").json(),
+        json!({
+            "name": "hailstorm",
+            "version": env!("CARGO_PKG_VERSION"),
+            "api": 1,
+            "public_key": null,
+            "downloads": [],
+        })
+    );
+}
+
+fn write(folder: &Path, file: &str, content: &str) {
+    fs::write(folder.join(file), content).unwrap();
+}
+
+#[test]
+fn offers_the_signed_programs_of_a_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().to_str().unwrap();
+    write(folder.path(), "minisign.pub", "the key");
+    write(folder.path(), "windows-x86_64.exe", "a program");
+    write(
+        folder.path(),
+        "windows-x86_64.exe.minisig",
+        "its\nsignature\n",
+    );
+
+    let hailstorm = Hailstorm::start(&["--downloads", path]);
+    let info = hailstorm.get("info").json();
+    assert_eq!(info["public_key"], "the key");
+    assert_eq!(
+        info["downloads"],
+        json!([{
+            "platform": "windows-x86_64",
+            "file": "windows-x86_64.exe",
+            "size": 9,
+            "signature": "its\nsignature\n",
+        }])
+    );
+    let program = hailstorm.get("download/windows-x86_64.exe");
+    assert_eq!((program.code, &program.body[..]), (200, &b"a program"[..]));
+    assert_eq!(hailstorm.get("download/linux-x86_64").code, 404);
+
+    // Without its signature no app would accept it.
+    write(folder.path(), "linux-x86_64", "another program");
+    let unsigned = command(&["--downloads", path]).output().unwrap();
+    assert_eq!(unsigned.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&unsigned.stderr).into_owned();
+    assert!(error.contains("linux-x86_64.minisig"), "{error}");
 }

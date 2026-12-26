@@ -18,6 +18,7 @@
 //! ```
 
 mod expression;
+mod info;
 mod simulation;
 
 use crate::agent::builder::{AgentBuilder, SimulationParams};
@@ -37,6 +38,7 @@ use axum::{Extension, Router};
 use clap::{CommandFactory, FromArgMatches, Parser};
 use rune::ContextError;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::path::PathBuf;
 use std::{io, process, thread};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -45,7 +47,7 @@ const AGENT_ID: u32 = 1998186;
 /// First port to try when no address is given: 18515, the letters HS in ASCII.
 const FIRST_PORT: u16 = u16::from_be_bytes(*b"HS");
 
-/// Name and version of a program.
+/// Name and version of a program, for the apps that connect to it.
 #[derive(Clone, Copy, Debug)]
 pub struct Build {
     name: &'static str,
@@ -87,6 +89,13 @@ struct Args {
     #[arg(long, value_name = "IP:PORT")]
     address: Option<SocketAddr>,
 
+    /// Folder with the programs to offer to the apps that connect
+    ///
+    /// One for each system, named like `linux-x86_64`, `macos-aarch64` and `windows-x86_64.exe`.
+    /// Each needs its minisign signature next to it, and the folder the public key, `minisign.pub`.
+    #[arg(long, value_name = "FOLDER")]
+    downloads: Option<PathBuf>,
+
     /// Stop when the standard input closes, to end together with the program that started this one
     #[arg(long)]
     exit_with_stdin: bool,
@@ -108,18 +117,19 @@ where
             process::exit(0);
         });
     }
-    if let Err(err) = actix::System::new().block_on(serve(args, setup)) {
+    if let Err(err) = actix::System::new().block_on(serve(build, args, setup)) {
         eprintln!("{}: {err}", build.name);
         process::exit(1);
     }
     process::exit(0)
 }
 
-async fn serve<Setup>(args: Args, setup: Setup) -> io::Result<()>
+async fn serve<Setup>(build: Build, args: Args, setup: Setup) -> io::Result<()>
 where
     Setup: FnOnce(&mut AgentSetup) -> Result<(), ContextError> + Send + 'static,
 {
     let listener = bind(args.address)?;
+    let info = info::routes(build, args.downloads.as_deref())?;
     // The bots have a thread of their own, so that a busy test does not delay the answers.
     let (_exit, exit_signal) = tokio::sync::oneshot::channel();
     let agent = AgentBuilder::default()
@@ -136,7 +146,7 @@ where
         .map_err(io::Error::other)?;
 
     println!("http://{}", listener.local_addr()?);
-    axum::serve(listener, for_the_app(api(controller))).await
+    axum::serve(listener, for_the_app(api(controller).merge(info))).await
 }
 
 /// Every program gets a port of its own, unless it is told which one to use.
