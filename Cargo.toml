@@ -12,6 +12,17 @@ license = "MIT"
 readme = "README.md"
 exclude = [".github/", ".panproject.toml"]
 
+[package.metadata.docs.rs]
+all-features = true
+
+[[bin]]
+name = "hailstorm"
+required-features = ["cli"]
+
+[features]
+# The `hailstorm` program, and the module to build your own version of it.
+cli = ["dep:axum", "dep:clap", "dep:env_logger", "dep:tower-http", "serde/derive", "tokio/net"]
+
 [dependencies]
 time = { version = "0.3.11", features = ["formatting"] }
 log = "0.4.17"
@@ -40,10 +51,16 @@ dashmap = "6"
 serde = "1.0.137"
 csv = "1.1.6"
 
+axum = { version = "0.8", optional = true }
+clap = { version = "4", features = ["derive"], optional = true }
+env_logger = { version = "0.11", optional = true }
+tower-http = { version = "0.6", features = ["cors", "fs"], optional = true }
+
 [dev-dependencies]
 config = "0.15"
 env_logger = "0.11"
 clap = { version = "4", features = ["derive"] }
+serde_json = "1"
 tempfile = "3.10.1"
 
 [build-dependencies]

@@ -50,6 +50,7 @@
 //! - [`controller`] — Controller actor and builder for orchestrating simulations.
 //! - [`simulation`] — Bot lifecycle, Rune script integration, load shaping, and compound IDs.
 //! - [`utils`] — Actix actor utilities (weak contexts, synchronized intervals) and varint encoding.
+//! - `cli` — The `hailstorm` program, to build your own version of it. Needs the `cli` feature.
 
 #![doc(
     html_logo_url = "https://hailstorm-rs.github.io/icon.svg",
@@ -62,6 +63,8 @@ pub use communication::server;
 pub use communication::upstream::contract::UpstreamAgentActor;
 
 pub mod agent;
+#[cfg(feature = "cli")]
+pub mod cli;
 mod communication;
 pub mod controller;
 pub mod simulation;
